@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -173,6 +174,22 @@ func (a *agent) execute(c command) {
 	}
 	if c.Type == "update_vsup" {
 		a.startUpdate(c)
+		return
+	}
+	if c.Type == "eventlog" {
+		token := a.st.Token
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			events, err := runEventLog(ctx, c.Args)
+			if err != nil {
+				logf("comando eventlog (%s) falhou: %v", c.ID, err)
+				a.reportEventLogError(token, c.ID, err.Error())
+				return
+			}
+			logf("comando eventlog (%s) terminou: %d eventos", c.ID, len(events))
+			a.reportEventLog(token, c.ID, events)
+		}()
 		return
 	}
 	// Ações podem demorar (sfc, otimização de disco): rodam em paralelo sem travar o recebimento.
