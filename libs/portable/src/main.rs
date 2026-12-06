@@ -290,10 +290,21 @@ fn main() -> Result<(), String> {
     let quick_support = false;
 
     #[cfg(windows)]
-    if args.first().is_some_and(|arg| arg == "--update") {
+    let is_update = args.first().is_some_and(|arg| arg == "--update");
+    #[cfg(not(windows))]
+    let is_update = false;
+
+    #[cfg(windows)]
+    if is_update {
         if let Err(err) = win::schedule_verified_update_cleanup() {
             eprintln!("Failed to schedule verified update file cleanup: {}", err);
         }
+        // Stop VDeskAgent service so its executable can be replaced.
+        let _ = std::process::Command::new("sc")
+            .args(["stop", "VDeskAgent"])
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .output();
+        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 
     let mut ui = false;
@@ -312,6 +323,17 @@ fn main() -> Result<(), String> {
         }
         execute(exe, args, ui);
     }
+
+    #[cfg(windows)]
+    if is_update {
+        // Wait for VDesk.exe --update to finish, then restart VDeskAgent.
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let _ = std::process::Command::new("sc")
+            .args(["start", "VDeskAgent"])
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .output();
+    }
+
     Ok(())
 }
 
