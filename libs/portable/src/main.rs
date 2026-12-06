@@ -300,10 +300,13 @@ fn main() -> Result<(), String> {
             eprintln!("Failed to schedule verified update file cleanup: {}", err);
         }
         // Stop VDeskAgent service so its executable can be replaced.
-        let _ = std::process::Command::new("sc")
-            .args(["stop", "VDeskAgent"])
-            .creation_flags(0x08000000) // CREATE_NO_WINDOW
-            .output();
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("sc")
+                .args(["stop", "VDeskAgent"])
+                .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                .output();
+        }
         std::thread::sleep(std::time::Duration::from_secs(5));
     }
 
@@ -328,10 +331,13 @@ fn main() -> Result<(), String> {
     if is_update {
         // Wait for VDesk.exe --update to finish, then restart VDeskAgent.
         std::thread::sleep(std::time::Duration::from_secs(20));
-        let _ = std::process::Command::new("sc")
-            .args(["start", "VDeskAgent"])
-            .creation_flags(0x08000000) // CREATE_NO_WINDOW
-            .output();
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("sc")
+                .args(["start", "VDeskAgent"])
+                .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                .output();
+        }
     }
 
     Ok(())
