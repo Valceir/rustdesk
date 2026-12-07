@@ -696,7 +696,14 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     let mut h_process = launch_server(session_id, true).await.unwrap_or(NULL);
     let mut incoming = ipc::new_listener(crate::POSTFIX_SERVICE).await?;
     let mut stored_usid = None;
+    let mut agent_watchdog_ticks: u32 = 0;
     loop {
+        // VDesk: a cada ~5 min verifica se o serviço VDeskAgent está rodando e reinicia se parou.
+        agent_watchdog_ticks += 1;
+        if agent_watchdog_ticks >= 1000 {
+            agent_watchdog_ticks = 0;
+            vdesk_ensure_agent_running();
+        }
         let sids: Vec<_> = get_available_sessions(false)
             .iter()
             .map(|e| e.sid)
@@ -4322,6 +4329,27 @@ fn get_uninstall_amyuni_idd() -> String {
 #[inline]
 pub fn is_self_service_running() -> bool {
     is_service_running(&crate::get_app_name())
+}
+
+/// VDesk: garante que o serviço VDeskAgent esteja rodando. Chamado periodicamente pelo loop do
+/// serviço principal para recuperar o agente se ele parou ou travou.
+fn vdesk_ensure_agent_running() {
+    const SVC: &str = "VDeskAgent";
+    if is_service_running(SVC) {
+        return;
+    }
+    log::info!("VDeskAgent não está rodando, tentando iniciar");
+    match std::process::Command::new("sc").args(["start", SVC]).output() {
+        Ok(out) => {
+            if out.status.success() {
+                log::info!("VDeskAgent iniciado com sucesso");
+            } else {
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                log::warn!("sc start VDeskAgent: {}", stderr.trim());
+            }
+        }
+        Err(e) => log::warn!("falha ao executar sc start VDeskAgent: {}", e),
+    }
 }
 
 pub fn is_service_running(service_name: &str) -> bool {
